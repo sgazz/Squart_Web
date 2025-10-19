@@ -1,128 +1,103 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import * as THREE from 'three';
 
 const GamePage: React.FC = () => {
   const { roomId } = useParams<{ roomId: string }>();
-  console.log('Game room ID:', roomId);
-  const mountRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<THREE.Scene | null>(null);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const [gameState, setGameState] = useState({
+    currentPlayer: 'player1',
+    board: Array(7).fill(null).map(() => Array(7).fill('empty')),
+    gameStatus: 'active'
+  });
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (!mountRef.current) return;
+    // Simulate loading
+    const timer = setTimeout(() => {
+      setIsLoading(false);
+    }, 1000);
 
-    // Create scene
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87CEEB); // Sky blue
-    sceneRef.current = scene;
-
-    // Create camera
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.set(0, 10, 15);
-    camera.lookAt(0, 0, 0);
-
-    // Create renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    rendererRef.current = renderer;
-    mountRef.current.appendChild(renderer.domElement);
-
-    // Add lighting
-    const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
-    scene.add(ambientLight);
-
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    directionalLight.position.set(10, 10, 5);
-    directionalLight.castShadow = true;
-    scene.add(directionalLight);
-
-    // Create game board
-    const boardGroup = new THREE.Group();
-    
-    // Create board base
-    const boardGeometry = new THREE.PlaneGeometry(14, 14);
-    const boardMaterial = new THREE.MeshLambertMaterial({ color: 0x8b4513 });
-    const board = new THREE.Mesh(boardGeometry, boardMaterial);
-    board.rotation.x = -Math.PI / 2;
-    board.receiveShadow = true;
-    boardGroup.add(board);
-
-    // Create grid cells
-    for (let x = 0; x < 7; x++) {
-      for (let z = 0; z < 7; z++) {
-        const cellGeometry = new THREE.BoxGeometry(1.8, 0.1, 1.8);
-        const cellMaterial = new THREE.MeshLambertMaterial({ color: 0xecf0f1 });
-        const cell = new THREE.Mesh(cellGeometry, cellMaterial);
-        cell.position.set((x - 3) * 2, 0.05, (z - 3) * 2);
-        cell.userData = { x, z, type: 'empty' };
-        cell.castShadow = true;
-        cell.receiveShadow = true;
-        boardGroup.add(cell);
-      }
-    }
-
-    scene.add(boardGroup);
-
-    // Animation loop
-    const animate = () => {
-      requestAnimationFrame(animate);
-      renderer.render(scene, camera);
-    };
-    animate();
-
-    // Handle window resize
-    const handleResize = () => {
-      if (renderer && camera) {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      }
-    };
-    window.addEventListener('resize', handleResize);
-
-    // Cleanup
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      if (mountRef.current && renderer.domElement) {
-        mountRef.current.removeChild(renderer.domElement);
-      }
-      renderer.dispose();
-    };
+    return () => clearTimeout(timer);
   }, []);
 
-  // Game state
-  const gameState = {
-    currentPlayer: 'player1' as const,
-    board: Array(7).fill(null).map(() => Array(7).fill('empty')),
-    gameStatus: 'active' as const
-  };
+  if (isLoading) {
+    return (
+      <div className="ui-overlay">
+        <div style={{
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          textAlign: 'center',
+          color: 'white'
+        }}>
+          <div className="spinner"></div>
+          <div>Loading game...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
-      {/* Three.js Canvas Container */}
-      <div ref={mountRef} style={{ width: '100vw', height: '100vh' }} />
-      
-      {/* Game UI Overlay */}
-      <div className="ui-overlay">
-        <div className="game-ui">
-          <div className="game-info">
-            <div className="player-info">
-              <div className="player-avatar">P1</div>
-              <div>
-                <div className="player-name">Player 1</div>
-                <div className="player-rating">Rating: 1200</div>
-              </div>
+      {/* Game Board Container */}
+      <div style={{
+        width: '100vw',
+        height: '100vh',
+        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center'
+      }}>
+        <div style={{
+          background: 'rgba(255, 255, 255, 0.1)',
+          padding: '2rem',
+          borderRadius: '10px',
+          backdropFilter: 'blur(10px)',
+          border: '1px solid rgba(255, 255, 255, 0.2)',
+          textAlign: 'center',
+          color: 'white'
+        }}>
+          <h2>🎮 SquartThree Game</h2>
+          <p>Room: {roomId}</p>
+          <p>Current Player: {gameState.currentPlayer}</p>
+          <p>Status: {gameState.gameStatus}</p>
+          
+          {/* Simple board representation */}
+          <div style={{ margin: '2rem 0' }}>
+            <h3>Game Board (7x7)</h3>
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(7, 1fr)',
+              gap: '2px',
+              maxWidth: '300px',
+              margin: '0 auto'
+            }}>
+              {gameState.board.map((row, y) =>
+                row.map((cell, x) => (
+                  <div
+                    key={`${x}-${y}`}
+                    style={{
+                      width: '30px',
+                      height: '30px',
+                      background: cell === 'empty' ? '#ecf0f1' : '#2c3e50',
+                      border: '1px solid #bdc3c7',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '12px'
+                    }}
+                    onClick={() => console.log(`Clicked cell: ${x}, ${y}`)}
+                  >
+                    {cell === 'empty' ? '.' : 'X'}
+                  </div>
+                ))
+              )}
             </div>
-            <div className="game-status">
-              {gameState.currentPlayer === 'player1' ? 'Your Turn' : 'Waiting...'}
-            </div>
-            <div className="timer">5:00</div>
           </div>
           
-          <div style={{ display: 'flex', gap: '1rem' }}>
+          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center' }}>
+            <button className="btn">Make Move</button>
             <button className="btn btn-secondary">Settings</button>
             <button className="btn btn-danger">Leave Game</button>
           </div>

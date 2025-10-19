@@ -13,11 +13,14 @@ from typing import Dict, List
 import json
 import asyncio
 from datetime import datetime
+from app.game.squart_logic import SquartGame, Player, GameStatus
+from app.game.ai import SquartAI, AIDifficulty
 
 
 # Simple in-memory storage
 active_connections: Dict[str, List[WebSocket]] = {}
 connection_metadata: Dict[WebSocket, dict] = {}
+active_games: Dict[str, SquartGame] = {}
 
 
 @asynccontextmanager
@@ -111,6 +114,50 @@ async def create_room(name: str, is_private: bool = False):
         "max_players": 2,
         "current_players": 0,
         "created_at": datetime.utcnow().isoformat()
+    }
+
+
+@app.post("/api/games/{room_id}/start")
+async def start_game(room_id: str, board_size: int = 7):
+    """Start a new game in a room"""
+    if room_id not in active_games:
+        active_games[room_id] = SquartGame(board_size)
+        print(f"🎮 Started new game in room {room_id} with board size {board_size}")
+    
+    game = active_games[room_id]
+    return {
+        "room_id": room_id,
+        "game_state": game.get_game_state(),
+        "message": "Game started successfully"
+    }
+
+
+@app.get("/api/games/{room_id}/state")
+async def get_game_state(room_id: str):
+    """Get current game state"""
+    if room_id not in active_games:
+        return {"error": "Game not found"}
+    
+    game = active_games[room_id]
+    return {
+        "room_id": room_id,
+        "game_state": game.get_game_state()
+    }
+
+
+@app.get("/api/games/{room_id}/valid-moves")
+async def get_valid_moves(room_id: str):
+    """Get valid moves for current player"""
+    if room_id not in active_games:
+        return {"error": "Game not found"}
+    
+    game = active_games[room_id]
+    valid_moves = game.get_valid_moves(game.current_player)
+    
+    return {
+        "room_id": room_id,
+        "current_player": game.current_player.value,
+        "valid_moves": valid_moves
     }
 
 
@@ -236,15 +283,51 @@ async def handle_make_move(message: dict, websocket: WebSocket, room_id: str):
     """Handle game move"""
     move_data = message.get("move_data", {})
     
-    # Broadcast the move to all players in the room
-    await broadcast_to_room(room_id, {
-        "type": "move_made",
-        "move_data": move_data,
-        "player_id": connection_metadata.get(websocket, {}).get("user_id"),
-        "timestamp": datetime.utcnow().isoformat()
-    })
+    # Get or create game for this room
+    if room_id not in active_games:
+        active_games[room_id] = SquartGame(7)
+        print(f"🎮 Created new game for room {room_id}")
     
-    print(f"🎮 Move made in room {room_id}: {move_data}")
+    game = active_games[room_id]
+    
+    # Validate and make move
+    x = move_data.get("x")
+    y = move_data.get("y")
+    orientation = move_data.get("orientation")
+    
+    if game.is_valid_move(x, y, orientation):
+        success = game.make_move(x, y, orientation)
+        if success:
+            print(f"🎮 Valid move made in room {room_id}: {move_data}")
+            
+            # Broadcast the move to all players
+            await broadcast_to_room(room_id, {
+                "type": "move_made",
+                "move_data": move_data,
+                "player_id": connection_metadata.get(websocket, {}).get("user_id"),
+                "game_state": game.get_game_state(),
+                "timestamp": datetime.utcnow().isoformat()
+            })
+            
+            # Check if game is finished
+            if game.status == GameStatus.FINISHED:
+                await broadcast_to_room(room_id, {
+                    "type": "game_ended",
+                    "winner": game.winner.value if game.winner else None,
+                    "game_state": game.get_game_state(),
+                    "timestamp": datetime.utcnow().isoformat()
+                })
+                print(f"🏁 Game finished in room {room_id}, winner: {game.winner}")
+        else:
+            await send_personal_message({
+                "type": "error",
+                "message": "Move failed"
+            }, websocket)
+    else:
+        await send_personal_message({
+            "type": "error",
+            "message": "Invalid move"
+        }, websocket)
 
 
 async def handle_chat_message(message: dict, websocket: WebSocket, room_id: str):
